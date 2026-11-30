@@ -24,7 +24,7 @@
         }
 
         .contenedor {
-            max-width: 850px;
+            max-width: 900px;
             width: 100%;
             text-align: center;
         }
@@ -46,10 +46,9 @@
             font-size: 1.05rem;
         }
 
-        /* Cuadrícula adaptable para las tarjetas */
         .grid-apis {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
             gap: 20px;
             text-align: left;
         }
@@ -60,32 +59,19 @@
             padding: 25px;
             border: 1px solid rgba(255, 255, 255, 0.1);
             transition: transform 0.2s ease, box-shadow 0.2s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
         }
 
         .card:hover {
             transform: translateY(-4px);
         }
 
-        /* Variantes de color neón por categoría */
-        .neon-cyan {
-            border-color: #00f3ff;
-            box-shadow: 0 0 15px rgba(0, 243, 255, 0.2);
-        }
-
-        .neon-verde {
-            border-color: #00ff88;
-            box-shadow: 0 0 15px rgba(0, 255, 136, 0.2);
-        }
-
-        .neon-amarillo {
-            border-color: #ffe600;
-            box-shadow: 0 0 15px rgba(255, 230, 0, 0.2);
-        }
-
-        .neon-magenta {
-            border-color: #ff007f;
-            box-shadow: 0 0 15px rgba(255, 0, 127, 0.2);
-        }
+        .neon-cyan { border-color: #00f3ff; box-shadow: 0 0 15px rgba(0, 243, 255, 0.2); }
+        .neon-verde { border-color: #00ff88; box-shadow: 0 0 15px rgba(0, 255, 136, 0.2); }
+        .neon-amarillo { border-color: #ffe600; box-shadow: 0 0 15px rgba(255, 230, 0, 0.2); }
+        .neon-magenta { border-color: #ff007f; box-shadow: 0 0 15px rgba(255, 0, 127, 0.2); }
 
         .badge {
             display: inline-block;
@@ -113,12 +99,73 @@
             font-size: 0.9rem;
             color: #a7b0d6;
             line-height: 1.5;
+            margin-bottom: 15px;
+        }
+
+        /* Controles interactivos */
+        .controles {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: auto;
+        }
+
+        input {
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            outline: none;
+        }
+
+        input:focus {
+            border-color: #00f3ff;
+        }
+
+        button {
+            cursor: pointer;
+            padding: 9px 14px;
+            border-radius: 8px;
+            border: none;
+            font-weight: bold;
+            font-size: 0.85rem;
+            transition: opacity 0.2s, transform 0.1s;
+        }
+
+        button:active { transform: scale(0.98); }
+        button:hover { opacity: 0.85; }
+
+        .btn-cyan { background: #00f3ff; color: #07030e; }
+        .btn-verde { background: #00ff88; color: #07030e; }
+        .btn-amarillo { background: #ffe600; color: #07030e; }
+        .btn-magenta { background: #ff007f; color: #ffffff; }
+
+        .consola {
+            margin-top: 12px;
+            background: #05020a;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 10px;
+            font-family: 'Consolas', monospace;
+            font-size: 0.78rem;
+            color: #00ff88;
+            min-height: 45px;
+            max-height: 110px;
+            overflow-y: auto;
+            white-space: pre-wrap;
         }
 
         footer {
             margin-top: 40px;
             font-size: 0.85rem;
             color: #6c759c;
+        }
+
+        #status-dot {
+            color: #ffe600;
+            font-weight: bold;
         }
     </style>
 </head>
@@ -131,39 +178,124 @@
         </header>
 
         <div class="grid-apis">
-            <!-- Tarjeta 1 -->
+            <!-- Tarjeta 1: GET simple -->
             <div class="card neon-cyan">
-                <span class="badge badge-cyan">Arquitectura Base</span>
-                <h2>Primeros Modelos de APIs</h2>
-                <p>Prototipos iniciales, diseño de endpoints REST y pruebas de estructura de respuestas JSON.</p>
+                <div>
+                    <span class="badge badge-cyan">Arquitectura Base</span>
+                    <h2>Primeros Modelos de APIs</h2>
+                    <p>Prototipos iniciales, diseño de endpoints REST y pruebas de estructura de respuestas JSON.</p>
+                </div>
+                <div class="controles">
+                    <button class="btn-cyan" onclick="probarEndpoint('/api/modelos', 'GET', 'out-1')">Probar GET /api/modelos</button>
+                    <div class="consola" id="out-1">// Esperando petición...</div>
+                </div>
             </div>
 
-            <!-- Tarjeta 2 -->
+            <!-- Tarjeta 2: POST con datos -->
             <div class="card neon-verde">
-                <span class="badge badge-verde">● Versión 1.0 Activa</span>
-                <h2>Primera API</h2>
-                <p>Primer servicio funcional desplegado. Manejo básico de peticiones GET/POST y validación de rutas.</p>
+                <div>
+                    <span class="badge badge-verde">● Versión 1.0 Activa</span>
+                    <h2>Primera API</h2>
+                    <p>Primer servicio funcional desplegado. Envía un dato por POST y recíbelo procesado.</p>
+                </div>
+                <div class="controles">
+                    <input type="text" id="input-v1" placeholder="Escribe un mensaje o dato...">
+                    <button class="btn-verde" onclick="enviarPostV1()">Enviar POST /api/v1/echo</button>
+                    <div class="consola" id="out-2">// Esperando petición...</div>
+                </div>
             </div>
 
-            <!-- Tarjeta 3 -->
+            <!-- Tarjeta 3: Simulación de ruta protegida / en desarrollo -->
             <div class="card neon-amarillo">
-                <span class="badge badge-amarillo">⚙ En Desarrollo</span>
-                <h2>API Final</h2>
-                <p>Integración completa, optimización de consultas, seguridad con tokens y documentación de producción.</p>
+                <div>
+                    <span class="badge badge-amarillo">⚙ En Desarrollo</span>
+                    <h2>API Final</h2>
+                    <p>Integración completa, optimización de consultas, seguridad con tokens y producción.</p>
+                </div>
+                <div class="controles">
+                    <button class="btn-amarillo" onclick="probarEndpoint('/api/final/status', 'GET', 'out-3')">Consultar Estado /api/final</button>
+                    <div class="consola" id="out-3">// Esperando petición...</div>
+                </div>
             </div>
 
-            <!-- Tarjeta 4 -->
+            <!-- Tarjeta 4: Métricas / Laboratorio -->
             <div class="card neon-magenta">
-                <span class="badge badge-magenta">Laboratorio</span>
-                <h2>Otros Módulos & Tests</h2>
-                <p>Microservicios experimentales, conexión con bases de datos y pruebas de rendimiento.</p>
+                <div>
+                    <span class="badge badge-magenta">Laboratorio</span>
+                    <h2>Otros Módulos & Tests</h2>
+                    <p>Microservicios experimentales, conexión con bases de datos y pruebas de rendimiento.</p>
+                </div>
+                <div class="controles">
+                    <button class="btn-magenta" onclick="probarEndpoint('/api/lab/test', 'GET', 'out-4')">Ejecutar Test /api/lab</button>
+                    <div class="consola" id="out-4">// Esperando petición...</div>
+                </div>
             </div>
         </div>
 
         <footer>
-            Repositorio: probando_api • Estado del servidor: Operativo
+            Repositorio: probando_api • Estado del servidor: <span id="status-dot">Verificando...</span>
         </footer>
     </div>
 
+    <script>
+        // URL base de tu servidor Python (cámbiala si despliegas en Render/Railway/etc.)
+        const API_BASE = "http://127.0.0.1:8000";
+
+        // Verificar conexión apenas carga la página
+        window.addEventListener("DOMContentLoaded", async () => {
+            const statusEl = document.getElementById("status-dot");
+            try {
+                const res = await fetch(`${API_BASE}/api/health`);
+                if (res.ok) {
+                    statusEl.textContent = "Operativo (Conectado a Python)";
+                    statusEl.style.color = "#00ff88";
+                } else {
+                    throw new Error();
+                }
+            } catch {
+                statusEl.textContent = "Desconectado (Inicia main.py)";
+                statusEl.style.color = "#ff007f";
+            }
+        });
+
+        // Función genérica para peticiones GET
+        async function probarEndpoint(ruta, metodo, outputId) {
+            const consola = document.getElementById(outputId);
+            consola.style.color = "#ffe600";
+            consola.textContent = "Consultando servidor...";
+
+            try {
+                const respuesta = await fetch(`${API_BASE}${ruta}`, { method: metodo });
+                const datos = await respuesta.json();
+                consola.style.color = "#00ff88";
+                consola.textContent = JSON.stringify(datos, null, 2);
+            } catch (error) {
+                consola.style.color = "#ff007f";
+                consola.textContent = "Error: No se pudo conectar con main.py";
+            }
+        }
+
+        // Función específica para POST en la Tarjeta 2
+        async function enviarPostV1() {
+            const texto = document.getElementById("input-v1").value || "Hola desde el frontend";
+            const consola = document.getElementById("out-2");
+            consola.style.color = "#ffe600";
+            consola.textContent = "Enviando datos...";
+
+            try {
+                const respuesta = await fetch(`${API_BASE}/api/v1/echo`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ mensaje: texto })
+                });
+                const datos = await respuesta.json();
+                consola.style.color = "#00ff88";
+                consola.textContent = JSON.stringify(datos, null, 2);
+            } catch (error) {
+                consola.style.color = "#ff007f";
+                consola.textContent = "Error al enviar POST a main.py";
+            }
+        }
+    </script>
 </body>
 </html>
