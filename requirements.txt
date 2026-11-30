@@ -2,5 +2,5 @@ fastapi
 uvicorn
 requests
 pyjwt
-MySQL
+pymysql
 pydantic
