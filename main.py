@@ -13,9 +13,7 @@ from pydantic import BaseModel
 # ---------------------------------------------------------------------------
 load_dotenv()
 
-CLAVE = os.getenv("CLAVE_OCULTA")
-if not CLAVE:
-    raise RuntimeError("Falta CLAVE_OCULTA en el archivo .env")
+CLAVE = os.getenv("CLAVE_OCULTA", "clave_por_defecto_desarrollo_123456")
 
 ALGORITMO = "HS256"
 TOKEN_MINUTOS = int(os.getenv("TOKEN_MINUTOS", "60"))
