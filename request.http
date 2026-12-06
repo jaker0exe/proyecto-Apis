@@ -1,0 +1,143 @@
+### ===========================================
+### Variables
+### ===========================================
+
+@baseUrl = https://prueba-fastapi-v2qa.onrender.com
+@tokenAdmin = PEGA_AQUI_TOKEN_ADMIN
+@tokenUser = PEGA_AQUI_TOKEN_USUARIO
+
+### ===========================================
+### POST /login
+### ===========================================
+
+# @name loginAdmin
+POST {{baseUrl}}/login
+Content-Type: application/json
+
+{
+    "usuario": "admin",
+    "password": "tu_clave_admin"
+}
+
+###
+
+# @name loginUsuario
+POST {{baseUrl}}/login
+Content-Type: application/json
+
+{
+    "usuario": "usuario1",
+    "password": "tu_clave_usuario"
+}
+
+###
+
+### Credenciales incorrectas (401)
+POST {{baseUrl}}/login
+Content-Type: application/json
+
+{
+    "usuario": "admin",
+    "password": "mala"
+}
+
+### ===========================================
+### POST /svm/ejecutar
+### ===========================================
+
+### Clasificación SVM con kernel rbf
+POST {{baseUrl}}/svm/ejecutar
+Authorization: Bearer {{tokenUser}}
+Content-Type: application/json
+
+{
+    "tipo": "clasificacion",
+    "X": [[1, 2], [2, 3], [3, 3], [6, 5], [7, 8], [8, 8]],
+    "y": [0, 0, 0, 1, 1, 1],
+    "kernel": "rbf",
+    "C": 1.0
+}
+
+###
+
+### Regresión SVM (SVR) con kernel linear
+POST {{baseUrl}}/svm/ejecutar
+Authorization: Bearer {{tokenUser}}
+Content-Type: application/json
+
+{
+    "tipo": "regresion",
+    "X": [[1], [2], [3], [4], [5], [6]],
+    "y": [2.1, 4.0, 5.9, 8.2, 9.8, 12.1],
+    "kernel": "linear",
+    "C": 1.0
+}
+
+###
+
+### Datos inválidos (400 / 422)
+POST {{baseUrl}}/svm/ejecutar
+Authorization: Bearer {{tokenUser}}
+Content-Type: application/json
+
+{
+    "tipo": "clasificacion",
+    "X": [[1, 2]],
+    "y": [0]
+}
+
+### ===========================================
+### GET /analisis
+### ===========================================
+
+### Sin token (401)
+GET {{baseUrl}}/analisis
+Accept: application/json
+
+###
+
+### Ver análisis propios (usuario normal)
+GET {{baseUrl}}/analisis
+Authorization: Bearer {{tokenUser}}
+Accept: application/json
+
+###
+
+### Ver todos los análisis (admin)
+GET {{baseUrl}}/analisis
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+### ===========================================
+### DELETE /analisis/{analisis_id}
+### ===========================================
+
+### Usuario normal intenta borrar (403)
+DELETE {{baseUrl}}/analisis/1
+Authorization: Bearer {{tokenUser}}
+
+###
+
+### Admin borra un registro (200 o 404)
+DELETE {{baseUrl}}/analisis/1
+Authorization: Bearer {{tokenAdmin}}
+
+### ===========================================
+### GET y POST /usuarios (Solo admin)
+### ===========================================
+
+GET {{baseUrl}}/usuarios
+Authorization: Bearer {{tokenAdmin}}
+Accept: application/json
+
+###
+
+POST {{baseUrl}}/usuarios
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+    "nombre_usuario": "nuevo_usuario",
+    "password": "password123",
+    "rol": "usuario"
+}

@@ -1,7 +1,8 @@
 fastapi
-uvicorn
-requests
-pyjwt
+uvicorn[standard]
 pymysql
+pyjwt
 pydantic
-dotenv
+python-dotenv
+scikit-learn
+numpy
