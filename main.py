@@ -1,9 +1,10 @@
+import json
+from typing import Optional
 from fastapi import FastAPI, HTTPException, Depends, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from fastapi.exceptions import RequestValidationError
 from basedatos import get_db_connection
-from esquema import LoginRequest, UserCreate
-from fastapi.responses import FileResponse
+from esquema import LoginRequest, UserCreate, SvmClasificacionRequest, SvmPrediccionRequest
 from seguridad import (
     verify_password,
     hash_password,
@@ -11,10 +12,6 @@ from seguridad import (
     get_current_user,
     require_role,
 )
-import json
-from typing import Optional
-from fastapi import Depends, HTTPException, status
-from esquema import SvmClasificacionRequest, SvmPrediccionRequest
 from servicio_svm import ejecutar_clasificacion_svm, ejecutar_prediccion_svr
 
 app = FastAPI(
@@ -23,7 +20,7 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Estandarización de respuestas de error HTTP
+
 @app.exception_handler(HTTPException)
 async def custom_http_exception_handler(request: Request, exc: HTTPException):
     if isinstance(exc.detail, dict) and "estado" in exc.detail:
@@ -37,7 +34,7 @@ async def custom_http_exception_handler(request: Request, exc: HTTPException):
         }
     )
 
-# Estandarización de errores de validación Pydantic
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     errores = [
@@ -56,20 +53,21 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         }
     )
 
+
 @app.post("/login", tags=["Autenticación"])
 def login(credentials: LoginRequest):
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
             cursor.execute(
-                "SELECT id, username, password_hash, role, is_active FROM users WHERE username = %s",
+                "SELECT id, nombre, contrasena_hash, rol, activo FROM usuarios WHERE nombre = %s",
                 (credentials.username,)
             )
             user = cursor.fetchone()
     finally:
         conn.close()
 
-    if not user or not verify_password(credentials.password, user["password_hash"]):
+    if not user or not verify_password(credentials.password, user["contrasena_hash"]):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
@@ -79,7 +77,7 @@ def login(credentials: LoginRequest):
             }
         )
 
-    if not user["is_active"]:
+    if not user["activo"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
@@ -91,8 +89,8 @@ def login(credentials: LoginRequest):
 
     token = create_access_token({
         "sub": str(user["id"]),
-        "username": user["username"],
-        "role": user["role"]
+        "username": user["nombre"],
+        "role": user["rol"]
     })
 
     return {
@@ -103,11 +101,12 @@ def login(credentials: LoginRequest):
             "token_type": "bearer",
             "usuario": {
                 "id": user["id"],
-                "username": user["username"],
-                "role": user["role"]
+                "username": user["nombre"],
+                "role": user["rol"]
             }
         }
     }
+
 
 @app.get("/perfil", tags=["Usuarios"])
 def obtener_perfil(current_user: dict = Depends(get_current_user)):
@@ -117,12 +116,15 @@ def obtener_perfil(current_user: dict = Depends(get_current_user)):
         "resultados": current_user
     }
 
+
 @app.get("/admin/users", tags=["Administración"])
 def listar_usuarios(admin_user: dict = Depends(require_role("administrador"))):
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT id, username, email, role, is_active, created_at FROM users")
+            cursor.execute(
+                "SELECT id, nombre AS username, correo AS email, rol AS role, activo AS is_active, fecha_creacion AS created_at FROM usuarios"
+            )
             users = cursor.fetchall()
             for u in users:
                 u["created_at"] = str(u["created_at"])
@@ -135,12 +137,16 @@ def listar_usuarios(admin_user: dict = Depends(require_role("administrador"))):
         "resultados": {"usuarios": users}
     }
 
+
 @app.post("/admin/users", status_code=status.HTTP_201_CREATED, tags=["Administración"])
 def crear_usuario(nuevo: UserCreate, admin_user: dict = Depends(require_role("administrador"))):
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT id FROM users WHERE username = %s OR email = %s", (nuevo.username, nuevo.email))
+            cursor.execute(
+                "SELECT id FROM usuarios WHERE nombre = %s OR correo = %s",
+                (nuevo.username, nuevo.email)
+            )
             if cursor.fetchone():
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -151,7 +157,7 @@ def crear_usuario(nuevo: UserCreate, admin_user: dict = Depends(require_role("ad
                     }
                 )
             cursor.execute(
-                "INSERT INTO users (username, email, password_hash, role) VALUES (%s, %s, %s, %s)",
+                "INSERT INTO usuarios (nombre, correo, contrasena_hash, rol) VALUES (%s, %s, %s, %s)",
                 (nuevo.username, nuevo.email, hash_password(nuevo.password), nuevo.role)
             )
             nuevo_id = cursor.lastrowid
@@ -163,6 +169,7 @@ def crear_usuario(nuevo: UserCreate, admin_user: dict = Depends(require_role("ad
         "mensaje": "Usuario creado correctamente",
         "resultados": {"id": nuevo_id, "username": nuevo.username, "role": nuevo.role}
     }
+
 
 def _guardar_analisis_bd(
     user_id: int,
@@ -178,9 +185,9 @@ def _guardar_analisis_bd(
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                INSERT INTO svm_analyses (
-                    user_id, analysis_type, kernel, c_value, gamma_value,
-                    input_data, results_data
+                INSERT INTO analisis_svm (
+                    usuario_id, tipo_analisis, kernel, valor_c, valor_gamma,
+                    datos_entrada, datos_resultado
                 )
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
                 """,
@@ -207,7 +214,7 @@ def clasificar_svm(
     resultados = ejecutar_clasificacion_svm(payload)
     analisis_id = _guardar_analisis_bd(
         user_id=current_user["id"],
-        analysis_type="classification",
+        analysis_type="clasificacion",
         kernel=payload.kernel,
         c_value=payload.C,
         gamma_value=str(payload.gamma),
@@ -232,7 +239,7 @@ def predecir_svm(
     resultados = ejecutar_prediccion_svr(payload)
     analisis_id = _guardar_analisis_bd(
         user_id=current_user["id"],
-        analysis_type="prediction",
+        analysis_type="prediccion",
         kernel=payload.kernel,
         c_value=payload.C,
         gamma_value="scale",
@@ -260,24 +267,28 @@ def consultar_historial(
             if current_user["role"] == "administrador":
                 if user_id is not None:
                     cursor.execute(
-                        "SELECT * FROM svm_analyses WHERE user_id = %s ORDER BY created_at DESC",
+                        "SELECT * FROM analisis_svm WHERE usuario_id = %s ORDER BY fecha_creacion DESC",
                         (user_id,)
                     )
                 else:
-                    cursor.execute("SELECT * FROM svm_analyses ORDER BY created_at DESC")
+                    cursor.execute("SELECT * FROM analisis_svm ORDER BY fecha_creacion DESC")
             else:
                 cursor.execute(
-                    "SELECT * FROM svm_analyses WHERE user_id = %s ORDER BY created_at DESC",
+                    "SELECT * FROM analisis_svm WHERE usuario_id = %s ORDER BY fecha_creacion DESC",
                     (current_user["id"],)
                 )
 
             registros = cursor.fetchall()
             for reg in registros:
-                reg["created_at"] = str(reg["created_at"])
-                if isinstance(reg["input_data"], str):
-                    reg["input_data"] = json.loads(reg["input_data"])
-                if isinstance(reg["results_data"], str):
-                    reg["results_data"] = json.loads(reg["results_data"])
+                reg["id"] = reg["id"]
+                reg["user_id"] = reg["usuario_id"]
+                reg["analysis_type"] = reg["tipo_analisis"]
+                reg["c_value"] = reg["valor_c"]
+                reg["created_at"] = str(reg["fecha_creacion"])
+                raw_in = reg["datos_entrada"]
+                raw_out = reg["datos_resultado"]
+                reg["input_data"] = json.loads(raw_in) if isinstance(raw_in, str) else raw_in
+                reg["results_data"] = json.loads(raw_out) if isinstance(raw_out, str) else raw_out
     finally:
         conn.close()
 
@@ -296,7 +307,7 @@ def eliminar_analisis(
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT id, user_id FROM svm_analyses WHERE id = %s", (analisis_id,))
+            cursor.execute("SELECT id, usuario_id FROM analisis_svm WHERE id = %s", (analisis_id,))
             registro = cursor.fetchone()
             if not registro:
                 raise HTTPException(
@@ -308,7 +319,7 @@ def eliminar_analisis(
                     }
                 )
 
-            if current_user["role"] != "administrador" and registro["user_id"] != current_user["id"]:
+            if current_user["role"] != "administrador" and registro["usuario_id"] != current_user["id"]:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail={
@@ -318,7 +329,7 @@ def eliminar_analisis(
                     }
                 )
 
-            cursor.execute("DELETE FROM svm_analyses WHERE id = %s", (analisis_id,))
+            cursor.execute("DELETE FROM analisis_svm WHERE id = %s", (analisis_id,))
     finally:
         conn.close()
 
@@ -327,6 +338,7 @@ def eliminar_analisis(
         "mensaje": "Análisis eliminado correctamente",
         "resultados": {"id_eliminado": analisis_id}
     }
+
 
 @app.get("/", include_in_schema=False)
 def servir_interfaz():
