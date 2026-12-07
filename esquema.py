@@ -1,16 +1,18 @@
-from pydantic import BaseModel, Field
 from typing import List, Union, Literal
 from pydantic import BaseModel, Field, model_validator
+
 
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=50, description="Nombre de usuario")
     password: str = Field(..., min_length=4, max_length=100, description="Contraseña del usuario")
+
 
 class UserCreate(BaseModel):
     username: str = Field(..., min_length=3, max_length=50)
     email: str = Field(..., min_length=5, max_length=120)
     password: str = Field(..., min_length=6, max_length=100)
     role: str = Field(default="usuario", pattern="^(administrador|usuario)$")
+
 
 class SvmClasificacionRequest(BaseModel):
     X_train: List[List[float]] = Field(
@@ -52,9 +54,10 @@ class SvmClasificacionRequest(BaseModel):
         if len(self.X_train) != len(self.y_train):
             raise ValueError("X_train e y_train deben tener la misma cantidad de observaciones")
 
-        num_features = len(self.X_train[0])
-        if num_features < 1:
+        if not self.X_train or not self.X_train[0]:
             raise ValueError("Cada observación en X_train debe tener al menos 1 característica")
+
+        num_features = len(self.X_train[0])
 
         for idx, fila in enumerate(self.X_train):
             if len(fila) != num_features:
@@ -116,9 +119,10 @@ class SvmPrediccionRequest(BaseModel):
         if len(self.X_train) != len(self.y_train):
             raise ValueError("X_train e y_train deben tener la misma cantidad de observaciones")
 
-        num_features = len(self.X_train[0])
-        if num_features < 1:
+        if not self.X_train or not self.X_train[0]:
             raise ValueError("Cada observación debe tener al menos 1 característica")
+
+        num_features = len(self.X_train[0])
 
         for idx, fila in enumerate(self.X_train):
             if len(fila) != num_features:
