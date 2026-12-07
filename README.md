@@ -24,4 +24,5 @@ proyecto/
 ├── request.http       # Colección de pruebas HTTP
 ├── requirements.txt   # Dependencias del proyecto
 ├── seguridad.py       # Hash SHA-256, emisión/validación JWT y control de roles
-└── servicio_svm.py    # Lógica de entrenamiento y predicción SVC / SVR
+├── servicio_svm.py    # Lógica de entrenamiento y predicción SVC / SVR
+└── .env.example       # Plantilla de variables de entorno (teorico no real)
