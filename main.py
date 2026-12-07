@@ -26,6 +26,17 @@ app = FastAPI(
     version="1.0.0"
 )
 
+TABLAS_PERMITIDAS_AUTO_INCREMENT = {"usuarios", "analisis_svm"}
+
+
+def _reajustar_auto_increment(cursor, tabla: str):
+    if tabla not in TABLAS_PERMITIDAS_AUTO_INCREMENT:
+        raise ValueError(f"Tabla no permitida para reajustar AUTO_INCREMENT: {tabla}")
+    cursor.execute(f"SELECT COALESCE(MAX(id), 0) + 1 AS siguiente_id FROM {tabla}")
+    fila = cursor.fetchone()
+    siguiente_id = int(fila["siguiente_id"]) if fila and fila["siguiente_id"] else 1
+    cursor.execute(f"ALTER TABLE {tabla} AUTO_INCREMENT = {siguiente_id}")
+
 
 @app.exception_handler(HTTPException)
 async def custom_http_exception_handler(request: Request, exc: HTTPException):
@@ -272,6 +283,8 @@ def eliminar_usuario(
 
             cursor.execute("DELETE FROM analisis_svm WHERE usuario_id = %s", (user_id,))
             cursor.execute("DELETE FROM usuarios WHERE id = %s", (user_id,))
+            _reajustar_auto_increment(cursor, "analisis_svm")
+            _reajustar_auto_increment(cursor, "usuarios")
     finally:
         conn.close()
 
@@ -441,6 +454,7 @@ def eliminar_analisis(
                 )
 
             cursor.execute("DELETE FROM analisis_svm WHERE id = %s", (analisis_id,))
+            _reajustar_auto_increment(cursor, "analisis_svm")
     finally:
         conn.close()
 
