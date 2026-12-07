@@ -8,17 +8,39 @@ from configuracion import settings
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
+
+def _clave_jwt() -> str:
+    clave = getattr(settings, "JWT_SECRET_KEY", "")
+    if not clave:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "estado": "error",
+                "mensaje": "Configuración de seguridad incompleta",
+                "errores": [{"campo": "JWT_SECRET_KEY", "detalle": "Falta definir JWT_SECRET_KEY en el entorno"}]
+            }
+        )
+    return str(clave)
+
+
 def hash_password(password: str) -> str:
     return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return hmac.compare_digest(hash_password(plain_password), hashed_password)
+    if not hashed_password:
+        return False
+    return hmac.compare_digest(hash_password(plain_password), hashed_password.strip())
+
 
 def create_access_token(data: dict) -> str:
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    minutos = int(getattr(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", 60))
+    algoritmo = getattr(settings, "JWT_ALGORITHM", "HS256")
+    expire = datetime.now(timezone.utc) + timedelta(minutes=minutos)
     to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    return jwt.encode(to_encode, _clave_jwt(), algorithm=algoritmo)
+
 
 def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)) -> dict:
     if credentials is None or credentials.scheme.lower() != "bearer":
@@ -32,8 +54,9 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_
         )
 
     token = credentials.credentials
+    algoritmo = getattr(settings, "JWT_ALGORITHM", "HS256")
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+        payload = jwt.decode(token, _clave_jwt(), algorithms=[algoritmo])
         user_id = payload.get("sub")
         username = payload.get("username")
         role = payload.get("role")
@@ -58,6 +81,7 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_
                 "errores": [{"campo": "token", "detalle": "No se pudo verificar el token proporcionado"}]
             }
         )
+
 
 def require_role(*allowed_roles: str):
     def role_checker(current_user: dict = Depends(get_current_user)) -> dict:
