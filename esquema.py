@@ -1,4 +1,4 @@
-from typing import List, Union, Literal
+from typing import List, Optional, Union, Literal
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -9,9 +9,32 @@ class LoginRequest(BaseModel):
 
 class UserCreate(BaseModel):
     username: str = Field(..., min_length=3, max_length=50)
-    email: str = Field(..., min_length=5, max_length=120)
+    email: str = Field(
+        ...,
+        min_length=5,
+        max_length=120,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+        description="Correo electrónico válido"
+    )
     password: str = Field(..., min_length=6, max_length=100)
     role: str = Field(default="usuario", pattern="^(administrador|usuario)$")
+
+
+class UserUpdate(BaseModel):
+    email: Optional[str] = Field(
+        default=None,
+        min_length=5,
+        max_length=120,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+    )
+    role: Optional[str] = Field(default=None, pattern="^(administrador|usuario)$")
+    is_active: Optional[bool] = Field(default=None)
+
+    @model_validator(mode="after")
+    def validar_al_menos_un_campo(self):
+        if self.email is None and self.role is None and self.is_active is None:
+            raise ValueError("Debes enviar al menos un campo para actualizar (email, role o is_active)")
+        return self
 
 
 class SvmClasificacionRequest(BaseModel):

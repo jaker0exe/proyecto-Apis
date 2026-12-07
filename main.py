@@ -4,7 +4,13 @@ from fastapi import FastAPI, HTTPException, Depends, Request, status
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.exceptions import RequestValidationError
 from basedatos import get_db_connection
-from esquema import LoginRequest, UserCreate, SvmClasificacionRequest, SvmPrediccionRequest
+from esquema import (
+    LoginRequest,
+    UserCreate,
+    UserUpdate,
+    SvmClasificacionRequest,
+    SvmPrediccionRequest,
+)
 from seguridad import (
     verify_password,
     hash_password,
@@ -127,6 +133,7 @@ def listar_usuarios(admin_user: dict = Depends(require_role("administrador"))):
             )
             users = cursor.fetchall()
             for u in users:
+                u["is_active"] = bool(u["is_active"])
                 u["created_at"] = str(u["created_at"])
     finally:
         conn.close()
@@ -168,6 +175,110 @@ def crear_usuario(nuevo: UserCreate, admin_user: dict = Depends(require_role("ad
         "estado": "success",
         "mensaje": "Usuario creado correctamente",
         "resultados": {"id": nuevo_id, "username": nuevo.username, "role": nuevo.role}
+    }
+
+
+@app.put("/admin/users/{user_id}", tags=["Administración"])
+def actualizar_usuario(
+    user_id: int,
+    datos: UserUpdate,
+    admin_user: dict = Depends(require_role("administrador"))
+):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT id, nombre, correo, rol, activo FROM usuarios WHERE id = %s",
+                (user_id,)
+            )
+            usuario_existente = cursor.fetchone()
+            if not usuario_existente:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail={
+                        "estado": "error",
+                        "mensaje": "Registro inexistente",
+                        "errores": [{"campo": "user_id", "detalle": "No existe el usuario indicado"}]
+                    }
+                )
+
+            if datos.email is not None:
+                cursor.execute(
+                    "SELECT id FROM usuarios WHERE correo = %s AND id != %s",
+                    (datos.email, user_id)
+                )
+                if cursor.fetchone():
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail={
+                            "estado": "error",
+                            "mensaje": "El correo ya está en uso",
+                            "errores": [{"campo": "email", "detalle": "Correo duplicado"}]
+                        }
+                    )
+
+            nuevo_correo = datos.email if datos.email is not None else usuario_existente["correo"]
+            nuevo_rol = datos.role if datos.role is not None else usuario_existente["rol"]
+            nuevo_activo = int(datos.is_active) if datos.is_active is not None else usuario_existente["activo"]
+
+            cursor.execute(
+                "UPDATE usuarios SET correo = %s, rol = %s, activo = %s WHERE id = %s",
+                (nuevo_correo, nuevo_rol, nuevo_activo, user_id)
+            )
+    finally:
+        conn.close()
+
+    return {
+        "estado": "success",
+        "mensaje": "Usuario actualizado correctamente",
+        "resultados": {
+            "id": user_id,
+            "username": usuario_existente["nombre"],
+            "email": nuevo_correo,
+            "role": nuevo_rol,
+            "is_active": bool(nuevo_activo)
+        }
+    }
+
+
+@app.delete("/admin/users/{user_id}", tags=["Administración"])
+def eliminar_usuario(
+    user_id: int,
+    admin_user: dict = Depends(require_role("administrador"))
+):
+    if admin_user["id"] == user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "estado": "error",
+                "mensaje": "Operación no permitida",
+                "errores": [{"campo": "user_id", "detalle": "No puedes eliminar tu propio usuario administrador"}]
+            }
+        )
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT id FROM usuarios WHERE id = %s", (user_id,))
+            if not cursor.fetchone():
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail={
+                        "estado": "error",
+                        "mensaje": "Registro inexistente",
+                        "errores": [{"campo": "user_id", "detalle": "No existe el usuario indicado"}]
+                    }
+                )
+
+            cursor.execute("DELETE FROM analisis_svm WHERE usuario_id = %s", (user_id,))
+            cursor.execute("DELETE FROM usuarios WHERE id = %s", (user_id,))
+    finally:
+        conn.close()
+
+    return {
+        "estado": "success",
+        "mensaje": "Usuario eliminado correctamente",
+        "resultados": {"id_eliminado": user_id}
     }
 
 

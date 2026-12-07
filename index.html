@@ -37,6 +37,7 @@
     button:hover { background: var(--primary-hover); }
     button.secondary { background: #4b5563; }
     button.danger { background: var(--danger); padding: 6px 10px; font-size: 0.82rem; }
+    button.small { padding: 6px 10px; font-size: 0.82rem; }
     .hidden { display: none !important; }
     .badge {
       display: inline-block; padding: 3px 9px; border-radius: 999px;
@@ -57,6 +58,7 @@
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.88rem; }
     th, td { border: 1px solid var(--border); padding: 8px; text-align: left; }
     th { background: #f9fafb; }
+    .acciones-celda { display: flex; gap: 6px; flex-wrap: wrap; }
   </style>
 </head>
 <body>
@@ -472,9 +474,22 @@
           return;
         }
         const usuarios = data.resultados.usuarios || [];
-        let html = `<table><thead><tr><th>ID</th><th>Usuario</th><th>Email</th><th>Rol</th></tr></thead><tbody>`;
+        let html = `<table><thead><tr><th>ID</th><th>Usuario</th><th>Email</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>`;
         for (const u of usuarios) {
-          html += `<tr><td>${u.id}</td><td>${u.username}</td><td>${u.email}</td><td>${u.role}</td></tr>`;
+          const nuevoRol = u.role === "administrador" ? "usuario" : "administrador";
+          const estadoTexto = u.is_active ? "Activo" : "Inactivo";
+          html += `<tr>
+            <td>${u.id}</td>
+            <td>${u.username}</td>
+            <td>${u.email}</td>
+            <td>${u.role}</td>
+            <td>${estadoTexto}</td>
+            <td class="acciones-celda">
+              <button class="secondary small" onclick="actualizarUsuarioAdmin(${u.id}, { role: '${nuevoRol}' })">Cambiar a ${nuevoRol}</button>
+              <button class="secondary small" onclick="actualizarUsuarioAdmin(${u.id}, { is_active: ${!u.is_active} })">${u.is_active ? "Desactivar" : "Activar"}</button>
+              <button class="danger" onclick="eliminarUsuarioAdmin(${u.id})">Eliminar</button>
+            </td>
+          </tr>`;
         }
         html += "</tbody></table>";
         document.getElementById("admin-usuarios-lista").innerHTML = html;
@@ -513,6 +528,50 @@
         cargarUsuariosAdmin();
       } catch (err) {
         mostrarMensaje("admin-msg", `Error: ${err.message}`, true);
+      }
+    }
+
+    async function actualizarUsuarioAdmin(userId, payload) {
+      limpiarMensaje("admin-msg");
+      try {
+        const res = await fetch(`${API_BASE}/admin/users/${userId}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || data.estado === "error") {
+          mostrarMensaje("admin-msg", JSON.stringify(data, null, 2), true);
+          return;
+        }
+        mostrarMensaje("admin-msg", data.mensaje);
+        cargarUsuariosAdmin();
+      } catch (err) {
+        mostrarMensaje("admin-msg", `Error al actualizar usuario: ${err.message}`, true);
+      }
+    }
+
+    async function eliminarUsuarioAdmin(userId) {
+      limpiarMensaje("admin-msg");
+      try {
+        const res = await fetch(`${API_BASE}/admin/users/${userId}`, {
+          method: "DELETE",
+          headers: {
+            "Authorization": `Bearer ${token}`
+          }
+        });
+        const data = await res.json();
+        if (!res.ok || data.estado === "error") {
+          mostrarMensaje("admin-msg", JSON.stringify(data, null, 2), true);
+          return;
+        }
+        mostrarMensaje("admin-msg", data.mensaje);
+        cargarUsuariosAdmin();
+      } catch (err) {
+        mostrarMensaje("admin-msg", `Error al eliminar usuario: ${err.message}`, true);
       }
     }
   </script>
