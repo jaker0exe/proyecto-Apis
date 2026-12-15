@@ -468,3 +468,519 @@
       document.getElementById("modo-svm").value = "predecir";
       cambiarModoSvm();
       document.getElementById("x-train").value = JSON.stringify([
+        [1.0], [2.0], [3.0], [4.0], [5.0], [6.0]
+      ]);
+      document.getElementById("y-train").value = JSON.stringify([2.1, 4.0, 5.9, 8.1, 9.8, 12.2]);
+      document.getElementById("x-predict").value = JSON.stringify([[2.5], [5.5]]);
+    }
+
+    async function iniciarSesion() {
+      limpiarMensaje("login-msg");
+      const username = document.getElementById("login-user").value.trim();
+      const password = document.getElementById("login-pass").value;
+      const btnLogin = document.getElementById("btn-login");
+
+      if (!username || !password) {
+        mostrarMensaje("login-msg", "Debes ingresar usuario y contraseña.", "error");
+        return;
+      }
+
+      btnLogin.disabled = true;
+      btnLogin.textContent = "Ingresando...";
+      mostrarMensaje("login-msg", "Conectando con el servidor, por favor espera...", "info");
+
+      try {
+        const res = await fetch(`${API_BASE}/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+
+        if (!res.ok || data.estado === "error") {
+          mostrarMensaje("login-msg", formatearErrorApi(data), "error");
+          return;
+        }
+
+        limpiarMensaje("login-msg");
+        token = data.resultados.access_token;
+        usuarioActual = data.resultados.usuario;
+
+        document.getElementById("login-box").classList.add("hidden");
+        document.getElementById("sesion-info").classList.remove("hidden");
+        document.getElementById("usuario-label").textContent = `Usuario: ${usuarioActual.username}`;
+        document.getElementById("rol-badge").textContent = usuarioActual.role;
+
+        document.getElementById("svm-panel").classList.remove("hidden");
+        document.getElementById("historial-panel").classList.remove("hidden");
+        document.getElementById("admin-panel").classList.toggle("hidden", usuarioActual.role !== "administrador");
+
+        cargarHistorial();
+        if (usuarioActual.role === "administrador") {
+          cargarUsuariosAdmin();
+        }
+      } catch (err) {
+        mostrarMensaje(
+          "login-msg",
+          `No se pudo conectar con ${API_BASE}/login (${err.message}). Verifica que FastAPI esté encendido.`,
+          "error"
+        );
+      } finally {
+        btnLogin.disabled = false;
+        btnLogin.textContent = "Ingresar";
+      }
+    }
+
+    function cerrarSesion() {
+      token = null;
+      usuarioActual = null;
+      if (graficoSvm) {
+        graficoSvm.destroy();
+        graficoSvm = null;
+      }
+      document.getElementById("login-box").classList.remove("hidden");
+      document.getElementById("sesion-info").classList.add("hidden");
+      document.getElementById("admin-panel").classList.add("hidden");
+      document.getElementById("svm-panel").classList.add("hidden");
+      document.getElementById("historial-panel").classList.add("hidden");
+      document.getElementById("login-pass").value = "";
+      limpiarMensaje("login-msg");
+    }
+
+    function parsearJsonSeguro(texto, nombreCampo) {
+      try {
+        return JSON.parse(texto);
+      } catch {
+        throw new Error(`El campo "${nombreCampo}" no contiene un JSON válido.`);
+      }
+    }
+
+    function renderizarResultadoAmigable(res, X_train, y_train, X_predict) {
+      const esClasificacion = res.algoritmo === "SVC";
+      const metricaPrincipal = esClasificacion
+        ? { label: "Exactitud (Entrenamiento)", val: `${(Number(res.exactitud_entrenamiento) * 100).toFixed(1)}%` }
+        : { label: "R² (Entrenamiento)", val: res.r2_entrenamiento };
+
+      const metricaSecundaria = esClasificacion
+        ? { label: "Vectores de soporte", val: res.total_vectores_soporte }
+        : { label: "MSE (Entrenamiento)", val: res.mse_entrenamiento };
+
+      document.getElementById("svm-resumen-metricas").innerHTML = `
+        <div class="metrica-card">
+          <div class="metrica-label">Modelo y Kernel</div>
+          <div class="metrica-valor">${res.algoritmo} · ${String(res.kernel).toUpperCase()}</div>
+        </div>
+        <div class="metrica-card">
+          <div class="metrica-label">${metricaPrincipal.label}</div>
+          <div class="metrica-valor">${metricaPrincipal.val}</div>
+        </div>
+        <div class="metrica-card">
+          <div class="metrica-label">${metricaSecundaria.label}</div>
+          <div class="metrica-valor">${metricaSecundaria.val}</div>
+        </div>
+        <div class="metrica-card">
+          <div class="metrica-label">Parámetro C</div>
+          <div class="metrica-valor">${res.C}</div>
+        </div>
+      `;
+
+      document.getElementById("svm-predicciones-lista").innerHTML = (res.predicciones || [])
+        .map((pred, i) => {
+          const entrada = JSON.stringify(X_predict[i]);
+          return `<div class="pred-chip">Muestra ${i + 1} ${entrada} → <strong>${pred}</strong></div>`;
+        })
+        .join("");
+
+      renderizarGraficoSvm(res, X_train, y_train, X_predict);
+    }
+
+    function renderizarGraficoSvm(res, X_train, y_train, X_predict) {
+      const notaEl = document.getElementById("svm-grafico-nota");
+
+      if (typeof Chart === "undefined") {
+        notaEl.textContent = "No se pudo cargar la librería de gráficos (sin conexión al CDN de Chart.js).";
+        return;
+      }
+
+      const ctx = document.getElementById("svm-chart").getContext("2d");
+
+      if (graficoSvm) {
+        graficoSvm.destroy();
+      }
+
+      const numCols = X_train[0]?.length || 0;
+      const paleta = ["#0284c7", "#ec4899", "#10b981", "#8b5cf6", "#f59e0b"];
+
+      if (res.algoritmo === "SVC" && numCols === 2) {
+        notaEl.textContent = "Puntos de entrenamiento por clase y estrellas negras con las predicciones realizadas.";
+        const clasesUnicas = [...new Set(y_train)];
+        const datasets = clasesUnicas.map((clase, idx) => ({
+          label: `Entrenamiento · Clase ${clase}`,
+          data: X_train
+            .map((fila, i) => (y_train[i] === clase ? { x: fila[0], y: fila[1] } : null))
+            .filter(Boolean),
+          backgroundColor: paleta[idx % paleta.length],
+          pointRadius: 6
+        }));
+
+        datasets.push({
+          label: "Predicciones (X_predict)",
+          data: X_predict.map((fila, i) => ({
+            x: fila[0],
+            y: fila[1],
+            etiquetaPred: res.predicciones[i]
+          })),
+          backgroundColor: "#0f172a",
+          borderColor: "#facc15",
+          borderWidth: 2,
+          pointStyle: "star",
+          pointRadius: 10
+        });
+
+        graficoSvm = new Chart(ctx, {
+          type: "scatter",
+          data: { datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              tooltip: {
+                callbacks: {
+                  label: (context) => {
+                    const raw = context.raw;
+                    const extra = raw.etiquetaPred !== undefined ? ` | Predicción: ${raw.etiquetaPred}` : "";
+                    return `${context.dataset.label}: (${raw.x}, ${raw.y})${extra}`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { title: { display: true, text: "Variable 1 (X1)" } },
+              y: { title: { display: true, text: "Variable 2 (X2)" } }
+            }
+          }
+        });
+        return;
+      }
+
+      if (res.algoritmo === "SVR" && numCols === 1) {
+        notaEl.textContent = "Comparación entre los valores reales de entrenamiento y los valores predichos por SVR.";
+        graficoSvm = new Chart(ctx, {
+          type: "scatter",
+          data: {
+            datasets: [
+              {
+                label: "Datos reales (entrenamiento)",
+                data: X_train.map((fila, i) => ({ x: fila[0], y: y_train[i] })),
+                backgroundColor: "#0284c7",
+                pointRadius: 6
+              },
+              {
+                label: "Predicciones SVR",
+                data: X_predict.map((fila, i) => ({ x: fila[0], y: res.predicciones[i] })),
+                backgroundColor: "#ec4899",
+                pointStyle: "triangle",
+                pointRadius: 9
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              x: { title: { display: true, text: "Variable de entrada (X)" } },
+              y: { title: { display: true, text: "Valor objetivo (y)" } }
+            }
+          }
+        });
+        return;
+      }
+
+      notaEl.textContent = "Gráfico de barras de las predicciones (para dispersión directa se requiere 2D en SVC o 1D en SVR).";
+      const esNumerico = (res.predicciones || []).every((v) => typeof v === "number");
+
+      graficoSvm = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: (res.predicciones || []).map((_, i) => `Muestra ${i + 1}`),
+          datasets: [
+            {
+              label: esNumerico ? "Valor predicho" : "Frecuencia en predicciones",
+              data: esNumerico
+                ? res.predicciones
+                : res.predicciones.map((clase) => res.predicciones.filter((c) => c === clase).length),
+              backgroundColor: "#0284c7"
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false
+        }
+      });
+    }
+
+    async function ejecutarAnalisisSvm() {
+      limpiarMensaje("svm-msg");
+      document.getElementById("svm-resultado-box").classList.add("hidden");
+
+      const modo = document.getElementById("modo-svm").value;
+      const kernel = document.getElementById("kernel-svm").value;
+      const C = parseFloat(document.getElementById("c-svm").value);
+      const escalar_datos = document.getElementById("escalar-svm").value === "true";
+
+      if (Number.isNaN(C) || C <= 0) {
+        mostrarMensaje("svm-msg", "El parámetro C debe ser un número mayor que 0.", "error");
+        return;
+      }
+
+      let X_train, y_train, X_predict;
+      try {
+        X_train = parsearJsonSeguro(document.getElementById("x-train").value, "X_train");
+        y_train = parsearJsonSeguro(document.getElementById("y-train").value, "y_train");
+        X_predict = parsearJsonSeguro(document.getElementById("x-predict").value, "X_predict");
+      } catch (err) {
+        mostrarMensaje("svm-msg", err.message, "error");
+        return;
+      }
+
+      if (!Array.isArray(X_train) || !Array.isArray(y_train) || !Array.isArray(X_predict)) {
+        mostrarMensaje("svm-msg", "X_train, y_train y X_predict deben ser arreglos JSON.", "error");
+        return;
+      }
+
+      let endpoint = "/svm/clasificar";
+      const body = { X_train, y_train, X_predict, kernel, C, escalar_datos };
+
+      if (modo === "clasificar") {
+        const gammaRaw = document.getElementById("gamma-svm").value.trim();
+        const gammaNum = Number(gammaRaw);
+        body.gamma = (gammaRaw === "scale" || gammaRaw === "auto") ? gammaRaw : gammaNum;
+      } else {
+        endpoint = "/svm/predecir";
+        const epsilon = parseFloat(document.getElementById("epsilon-svm").value);
+        if (Number.isNaN(epsilon) || epsilon <= 0) {
+          mostrarMensaje("svm-msg", "Epsilon debe ser mayor que 0.", "error");
+          return;
+        }
+        body.epsilon = epsilon;
+      }
+
+      const btnEjecutar = document.getElementById("btn-ejecutar-svm");
+      btnEjecutar.disabled = true;
+      btnEjecutar.textContent = "Procesando...";
+
+      try {
+        const res = await fetch(`${API_BASE}${endpoint}`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`
+          },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+
+        if (!res.ok || data.estado === "error") {
+          mostrarMensaje("svm-msg", formatearErrorApi(data), "error");
+          return;
+        }
+
+        mostrarMensaje("svm-msg", data.mensaje || "Análisis completado.");
+        document.getElementById("svm-resultado-box").classList.remove("hidden");
+        document.getElementById("svm-resultado-json").textContent = JSON.stringify(data.resultados, null, 2);
+        renderizarResultadoAmigable(data.resultados, X_train, y_train, X_predict);
+        cargarHistorial();
+      } catch (err) {
+        mostrarMensaje("svm-msg", `Error al consultar la API: ${err.message}`, "error");
+      } finally {
+        btnEjecutar.disabled = false;
+        btnEjecutar.textContent = "Ejecutar análisis";
+      }
+    }
+
+    async function cargarHistorial() {
+      limpiarMensaje("historial-msg");
+      try {
+        const res = await fetch(`${API_BASE}/svm/historial`, {
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        const data = await res.json();
+
+        if (!res.ok || data.estado === "error") {
+          mostrarMensaje("historial-msg", formatearErrorApi(data), "error");
+          return;
+        }
+
+        const lista = data.resultados.analisis || [];
+        if (lista.length === 0) {
+          document.getElementById("historial-tabla").innerHTML = "<p>No hay análisis registrados todavía.</p>";
+          return;
+        }
+
+        let html = `<table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Usuario ID</th>
+              <th>Tipo</th>
+              <th>Kernel</th>
+              <th>C</th>
+              <th>Fecha</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody>`;
+
+        for (const item of lista) {
+          html += `<tr>
+            <td>${item.id}</td>
+            <td>${item.user_id}</td>
+            <td>${item.analysis_type}</td>
+            <td>${item.kernel}</td>
+            <td>${item.c_value}</td>
+            <td>${item.created_at}</td>
+            <td><button type="button" class="danger" onclick="eliminarAnalisis(${item.id})">Eliminar</button></td>
+          </tr>`;
+        }
+
+        html += "</tbody></table>";
+        document.getElementById("historial-tabla").innerHTML = html;
+      } catch (err) {
+        mostrarMensaje("historial-msg", `Error al cargar historial: ${err.message}`, "error");
+      }
+    }
+
+    async function eliminarAnalisis(id) {
+      try {
+        const res = await fetch(`${API_BASE}/svm/historial/${id}`, {
+          method: "DELETE",
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (!res.ok || data.estado === "error") {
+          mostrarMensaje("historial-msg", formatearErrorApi(data), "error");
+          return;
+        }
+        mostrarMensaje("historial-msg", data.mensaje);
+        cargarHistorial();
+      } catch (err) {
+        mostrarMensaje("historial-msg", `Error al eliminar: ${err.message}`, "error");
+      }
+    }
+
+    async function cargarUsuariosAdmin() {
+      limpiarMensaje("admin-msg");
+      try {
+        const res = await fetch(`${API_BASE}/admin/users`, {
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (!res.ok || data.estado === "error") {
+          mostrarMensaje("admin-msg", formatearErrorApi(data), "error");
+          return;
+        }
+        const usuarios = data.resultados.usuarios || [];
+        let html = `<table><thead><tr><th>ID</th><th>Usuario</th><th>Email</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>`;
+        for (const u of usuarios) {
+          const nuevoRol = u.role === "administrador" ? "usuario" : "administrador";
+          const estadoTexto = u.is_active ? "Activo" : "Inactivo";
+          html += `<tr>
+            <td>${u.id}</td>
+            <td>${u.username}</td>
+            <td>${u.email}</td>
+            <td>${u.role}</td>
+            <td>${estadoTexto}</td>
+            <td class="acciones-celda">
+              <button type="button" class="secondary small" onclick="actualizarUsuarioAdmin(${u.id}, { role: '${nuevoRol}' })">Cambiar a ${nuevoRol}</button>
+              <button type="button" class="secondary small" onclick="actualizarUsuarioAdmin(${u.id}, { is_active: ${!u.is_active} })">${u.is_active ? "Desactivar" : "Activar"}</button>
+              <button type="button" class="danger" onclick="eliminarUsuarioAdmin(${u.id})">Eliminar</button>
+            </td>
+          </tr>`;
+        }
+        html += "</tbody></table>";
+        document.getElementById("admin-usuarios-lista").innerHTML = html;
+      } catch (err) {
+        mostrarMensaje("admin-msg", `Error: ${err.message}`, "error");
+      }
+    }
+
+    async function crearUsuarioAdmin() {
+      limpiarMensaje("admin-msg");
+      const username = document.getElementById("new-user").value.trim();
+      const email = document.getElementById("new-email").value.trim();
+      const password = document.getElementById("new-pass").value;
+      const role = document.getElementById("new-role").value;
+
+      if (!username || !email || password.length < 6) {
+        mostrarMensaje("admin-msg", "Completa usuario, correo y contraseña (mínimo 6 caracteres).", "error");
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/admin/users`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`
+          },
+          body: JSON.stringify({ username, email, password, role })
+        });
+        const data = await res.json();
+        if (!res.ok || data.estado === "error") {
+          mostrarMensaje("admin-msg", formatearErrorApi(data), "error");
+          return;
+        }
+        mostrarMensaje("admin-msg", data.mensaje);
+        cargarUsuariosAdmin();
+      } catch (err) {
+        mostrarMensaje("admin-msg", `Error: ${err.message}`, "error");
+      }
+    }
+
+    async function actualizarUsuarioAdmin(userId, payload) {
+      limpiarMensaje("admin-msg");
+      try {
+        const res = await fetch(`${API_BASE}/admin/users/${userId}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || data.estado === "error") {
+          mostrarMensaje("admin-msg", formatearErrorApi(data), "error");
+          return;
+        }
+        mostrarMensaje("admin-msg", data.mensaje);
+        cargarUsuariosAdmin();
+      } catch (err) {
+        mostrarMensaje("admin-msg", `Error al actualizar usuario: ${err.message}`, "error");
+      }
+    }
+
+    async function eliminarUsuarioAdmin(userId) {
+      limpiarMensaje("admin-msg");
+      try {
+        const res = await fetch(`${API_BASE}/admin/users/${userId}`, {
+          method: "DELETE",
+          headers: {
+            "Authorization": `Bearer ${token}`
+          }
+        });
+        const data = await res.json();
+        if (!res.ok || data.estado === "error") {
+          mostrarMensaje("admin-msg", formatearErrorApi(data), "error");
+          return;
+        }
+        mostrarMensaje("admin-msg", data.mensaje);
+        cargarUsuariosAdmin();
+      } catch (err) {
+        mostrarMensaje("admin-msg", `Error al eliminar usuario: ${err.message}`, "error");
+      }
+    }
+  </script>
+</body>
+</html>
