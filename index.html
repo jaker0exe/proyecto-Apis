@@ -311,63 +311,75 @@
     <!-- Formulario de Análisis SVM -->
     <div id="svm-panel" class="card hidden">
       <div class="row" style="justify-content: space-between; align-items: center;">
-        <h2>Ejecutar Análisis SVM</h2>
+        <div>
+          <h2>Ejecutar Análisis SVM</h2>
+          <small style="color: var(--muted);">Elige el tipo de análisis, carga o ajusta tus datos y obtén predicciones con gráfica.</small>
+        </div>
         <div class="row">
           <button type="button" class="secondary" onclick="cargarEjemploClasificacion()">Ejemplo Clasificación</button>
           <button type="button" class="secondary" onclick="cargarEjemploPrediccion()">Ejemplo Predicción</button>
         </div>
       </div>
 
-      <div class="row" style="margin-top: 10px;">
+      <div class="row" style="margin-top: 12px;">
         <div class="col">
-          <label for="modo-svm">Tipo de análisis</label>
+          <label for="modo-svm">¿Qué deseas hacer?</label>
           <select id="modo-svm" onchange="cambiarModoSvm()">
-            <option value="clasificar">Clasificación (SVC - /svm/clasificar)</option>
-            <option value="predecir">Predicción continua (SVR - /svm/predecir)</option>
+            <option value="clasificar">Clasificar en categorías (SVC - /svm/clasificar)</option>
+            <option value="predecir">Estimar un valor numérico (SVR - /svm/predecir)</option>
           </select>
+          <small style="color: var(--muted);">Clasificar asigna etiquetas (ej. A o B); estimar calcula números continuos.</small>
         </div>
         <div class="col">
-          <label for="kernel-svm">Kernel</label>
+          <label for="kernel-svm">Forma de separación / curva (Kernel)</label>
           <select id="kernel-svm">
-            <option value="rbf" selected>rbf</option>
-            <option value="linear">linear</option>
-            <option value="poly">poly</option>
-            <option value="sigmoid">sigmoid</option>
+            <option value="rbf" selected>rbf (curvas flexibles, recomendado)</option>
+            <option value="linear">linear (frontera o recta directa)</option>
+            <option value="poly">poly (curvas polinómicas)</option>
+            <option value="sigmoid">sigmoid (tipo red neuronal)</option>
           </select>
+          <small style="color: var(--muted);">Define cómo se adapta el modelo a tus datos.</small>
         </div>
         <div class="col">
-          <label for="c-svm">Parámetro C (&gt; 0)</label>
+          <label for="c-svm">Tolerancia al error (Parámetro C &gt; 0)</label>
           <input id="c-svm" type="number" step="0.1" value="1.0" />
+          <small style="color: var(--muted);">Valores altos ajustan más; valores bajos dan más margen.</small>
         </div>
         <div class="col" id="campo-gamma">
-          <label for="gamma-svm">Gamma (scale, auto o número &gt; 0)</label>
+          <label for="gamma-svm">Alcance de cada punto (Gamma)</label>
           <input id="gamma-svm" type="text" value="scale" />
+          <small style="color: var(--muted);">Usa <code>scale</code> (por defecto), <code>auto</code> o un número mayor que 0.</small>
         </div>
         <div class="col hidden" id="campo-epsilon">
-          <label for="epsilon-svm">Epsilon SVR (&gt; 0)</label>
+          <label for="epsilon-svm">Margen de tolerancia (Epsilon SVR &gt; 0)</label>
           <input id="epsilon-svm" type="number" step="0.05" value="0.1" />
+          <small style="color: var(--muted);">Ancho de la banda donde no se penaliza el error.</small>
         </div>
         <div class="col">
-          <label for="escalar-svm">Escalar variables (StandardScaler)</label>
+          <label for="escalar-svm">Normalizar escalas (StandardScaler)</label>
           <select id="escalar-svm">
-            <option value="true" selected>Sí (true)</option>
-            <option value="false">No (false)</option>
+            <option value="true" selected>Sí, equilibrar escalas (recomendado)</option>
+            <option value="false">No, usar valores tal como están</option>
           </select>
+          <small style="color: var(--muted);">Útil si tus variables tienen unidades o rangos muy distintos.</small>
         </div>
       </div>
 
-      <div class="row" style="margin-top: 12px;">
+      <div class="row" style="margin-top: 14px;">
         <div class="col">
-          <label for="x-train">X_train (JSON lista de listas numéricas)</label>
+          <label for="x-train">1. Datos de entrada conocidos (X_train)</label>
           <textarea id="x-train">[[1.0, 2.0], [1.5, 1.8], [5.0, 8.0], [6.0, 9.0], [1.2, 0.8], [7.0, 8.5]]</textarea>
+          <small style="color: var(--muted);">Lista de filas numéricas con las características de cada ejemplo.</small>
         </div>
         <div class="col">
-          <label for="y-train">y_train (JSON lista de etiquetas o valores)</label>
+          <label for="y-train">2. Respuestas o clases conocidas (y_train)</label>
           <textarea id="y-train">["A", "A", "B", "B", "A", "B"]</textarea>
+          <small style="color: var(--muted);">Etiqueta o valor real de cada fila de entrenamiento (misma cantidad).</small>
         </div>
         <div class="col">
-          <label for="x-predict">X_predict (JSON lista de observaciones a evaluar)</label>
+          <label for="x-predict">3. Nuevos casos a evaluar (X_predict)</label>
           <textarea id="x-predict">[[2.0, 2.0], [6.5, 8.0]]</textarea>
+          <small style="color: var(--muted);">Nuevas observaciones para las que quieres obtener una predicción.</small>
         </div>
       </div>
 
@@ -381,17 +393,17 @@
         <h3>Resultado del modelo</h3>
         <div id="svm-resumen-metricas" class="resumen-grid"></div>
 
-        <h4>Predicciones realizadas</h4>
+        <h4>Predicciones para tus nuevos casos</h4>
         <div id="svm-predicciones-lista" class="predicciones-lista"></div>
 
-        <h4>Visualización gráfica</h4>
+        <h4>Gráfica del resultado</h4>
         <p id="svm-grafico-nota" style="color: var(--muted); font-size: 0.88rem; margin: 4px 0;"></p>
         <div class="grafico-box">
           <canvas id="svm-chart"></canvas>
         </div>
 
         <details>
-          <summary>Ver respuesta JSON completa</summary>
+          <summary>Ver detalle técnico (JSON)</summary>
           <pre id="svm-resultado-json"></pre>
         </details>
       </div>
