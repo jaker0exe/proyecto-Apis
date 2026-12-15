@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>API SVM - Interfaz Gráfica</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
       --bg: #f3f7ff;
@@ -49,7 +50,7 @@
       -webkit-text-fill-color: transparent;
       text-shadow: 0 0 18px rgba(0, 210, 255, 0.22);
     }
-    h2, h3 {
+    h2, h3, h4 {
       margin-top: 0;
       color: #0369a1;
     }
@@ -170,6 +171,62 @@
       background: #f0f9ff;
     }
     .acciones-celda { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    /* Estilos amigables para resultados y gráfica */
+    .resumen-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .metrica-card {
+      background: #f8fbff;
+      border: 1.5px solid #bae6fd;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .metrica-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .metrica-valor {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: #0369a1;
+      margin-top: 4px;
+    }
+    .predicciones-lista {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 8px 0 14px;
+    }
+    .pred-chip {
+      background: #ecfdf5;
+      border: 1px solid #6ee7b7;
+      color: #065f46;
+      padding: 7px 11px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .grafico-box {
+      position: relative;
+      height: 320px;
+      background: #ffffff;
+      border: 1.5px solid #bae6fd;
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 8px;
+    }
+    details summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: #0369a1;
+      margin-top: 12px;
+    }
   </style>
 </head>
 <body>
@@ -231,460 +288,4 @@
           </select>
         </div>
         <div>
-          <button onclick="crearUsuarioAdmin()">Crear usuario</button>
-          <button class="secondary" onclick="cargarUsuariosAdmin()">Ver usuarios</button>
-        </div>
-      </div>
-      <div id="admin-msg"></div>
-      <div id="admin-usuarios-lista"></div>
-    </div>
-
-    <!-- Formulario de Análisis SVM -->
-    <div id="svm-panel" class="card hidden">
-      <div class="row" style="justify-content: space-between; align-items: center;">
-        <h2>Ejecutar Análisis SVM</h2>
-        <div class="row">
-          <button class="secondary" onclick="cargarEjemploClasificacion()">Ejemplo Clasificación</button>
-          <button class="secondary" onclick="cargarEjemploPrediccion()">Ejemplo Predicción</button>
-        </div>
-      </div>
-
-      <div class="row" style="margin-top: 10px;">
-        <div class="col">
-          <label for="modo-svm">Tipo de análisis</label>
-          <select id="modo-svm" onchange="cambiarModoSvm()">
-            <option value="clasificar">Clasificación (SVC - /svm/clasificar)</option>
-            <option value="predecir">Predicción continua (SVR - /svm/predecir)</option>
-          </select>
-        </div>
-        <div class="col">
-          <label for="kernel-svm">Kernel</label>
-          <select id="kernel-svm">
-            <option value="rbf" selected>rbf</option>
-            <option value="linear">linear</option>
-            <option value="poly">poly</option>
-            <option value="sigmoid">sigmoid</option>
-          </select>
-        </div>
-        <div class="col">
-          <label for="c-svm">Parámetro C (&gt; 0)</label>
-          <input id="c-svm" type="number" step="0.1" value="1.0" />
-        </div>
-        <div class="col" id="campo-gamma">
-          <label for="gamma-svm">Gamma (scale, auto o número &gt; 0)</label>
-          <input id="gamma-svm" type="text" value="scale" />
-        </div>
-        <div class="col" id="campo-epsilon" class="hidden">
-          <label for="epsilon-svm">Epsilon SVR (&gt; 0)</label>
-          <input id="epsilon-svm" type="number" step="0.05" value="0.1" />
-        </div>
-        <div class="col">
-          <label for="escalar-svm">Escalar variables (StandardScaler)</label>
-          <select id="escalar-svm">
-            <option value="true" selected>Sí (true)</option>
-            <option value="false">No (false)</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="row" style="margin-top: 12px;">
-        <div class="col">
-          <label for="x-train">X_train (JSON lista de listas numéricas)</label>
-          <textarea id="x-train">[[1.0, 2.0], [1.5, 1.8], [5.0, 8.0], [6.0, 9.0], [1.2, 0.8], [7.0, 8.5]]</textarea>
-        </div>
-        <div class="col">
-          <label for="y-train">y_train (JSON lista de etiquetas o valores)</label>
-          <textarea id="y-train">["A", "A", "B", "B", "A", "B"]</textarea>
-        </div>
-        <div class="col">
-          <label for="x-predict">X_predict (JSON lista de observaciones a evaluar)</label>
-          <textarea id="x-predict">[[2.0, 2.0], [6.5, 8.0]]</textarea>
-        </div>
-      </div>
-
-      <div style="margin-top: 14px;">
-        <button onclick="ejecutarAnalisisSvm()">Ejecutar análisis</button>
-      </div>
-
-      <div id="svm-msg"></div>
-      <div id="svm-resultado-box" class="hidden" style="margin-top: 12px;">
-        <h3>Resultado del modelo</h3>
-        <pre id="svm-resultado-json"></pre>
-      </div>
-    </div>
-
-    <!-- Historial de Análisis -->
-    <div id="historial-panel" class="card hidden">
-      <div class="row" style="justify-content: space-between; align-items: center;">
-        <h2>Historial de Análisis</h2>
-        <button class="secondary" onclick="cargarHistorial()">Actualizar historial</button>
-      </div>
-      <div id="historial-msg"></div>
-      <div id="historial-tabla"></div>
-    </div>
-  </div>
-
-  <script>
-    const API_BASE = window.location.origin;
-    let token = null;
-    let usuarioActual = null;
-
-    function mostrarMensaje(elementId, texto, esError = false) {
-      const el = document.getElementById(elementId);
-      el.className = esError ? "msg-error" : "msg-ok";
-      el.textContent = texto;
-    }
-
-    function limpiarMensaje(elementId) {
-      const el = document.getElementById(elementId);
-      el.className = "";
-      el.textContent = "";
-    }
-
-    function cambiarModoSvm() {
-      const modo = document.getElementById("modo-svm").value;
-      const esPrediccion = modo === "predecir";
-      document.getElementById("campo-gamma").classList.toggle("hidden", esPrediccion);
-      document.getElementById("campo-epsilon").classList.toggle("hidden", !esPrediccion);
-    }
-
-    function cargarEjemploClasificacion() {
-      document.getElementById("modo-svm").value = "clasificar";
-      cambiarModoSvm();
-      document.getElementById("x-train").value = JSON.stringify([
-        [1.0, 2.0], [1.5, 1.8], [5.0, 8.0], [6.0, 9.0], [1.2, 0.8], [7.0, 8.5]
-      ]);
-      document.getElementById("y-train").value = JSON.stringify(["A", "A", "B", "B", "A", "B"]);
-      document.getElementById("x-predict").value = JSON.stringify([[2.0, 2.0], [6.5, 8.0]]);
-    }
-
-    function cargarEjemploPrediccion() {
-      document.getElementById("modo-svm").value = "predecir";
-      cambiarModoSvm();
-      document.getElementById("x-train").value = JSON.stringify([
-        [1.0], [2.0], [3.0], [4.0], [5.0], [6.0]
-      ]);
-      document.getElementById("y-train").value = JSON.stringify([2.1, 4.0, 5.9, 8.1, 9.8, 12.2]);
-      document.getElementById("x-predict").value = JSON.stringify([[2.5], [5.5]]);
-    }
-
-    async function iniciarSesion() {
-      limpiarMensaje("login-msg");
-      const username = document.getElementById("login-user").value.trim();
-      const password = document.getElementById("login-pass").value;
-
-      if (!username || !password) {
-        mostrarMensaje("login-msg", "Debes ingresar usuario y contraseña.", true);
-        return;
-      }
-
-      try {
-        const res = await fetch(`${API_BASE}/login`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, password })
-        });
-        const data = await res.json();
-
-        if (!res.ok || data.estado === "error") {
-          mostrarMensaje("login-msg", JSON.stringify(data, null, 2), true);
-          return;
-        }
-
-        token = data.resultados.access_token;
-        usuarioActual = data.resultados.usuario;
-
-        document.getElementById("login-box").classList.add("hidden");
-        document.getElementById("sesion-info").classList.remove("hidden");
-        document.getElementById("usuario-label").textContent = `Usuario: ${usuarioActual.username}`;
-        document.getElementById("rol-badge").textContent = usuarioActual.role;
-
-        document.getElementById("svm-panel").classList.remove("hidden");
-        document.getElementById("historial-panel").classList.remove("hidden");
-        document.getElementById("admin-panel").classList.toggle("hidden", usuarioActual.role !== "administrador");
-
-        cargarHistorial();
-        if (usuarioActual.role === "administrador") {
-          cargarUsuariosAdmin();
-        }
-      } catch (err) {
-        mostrarMensaje("login-msg", `Error de red: ${err.message}`, true);
-      }
-    }
-
-    function cerrarSesion() {
-      token = null;
-      usuarioActual = null;
-      document.getElementById("login-box").classList.remove("hidden");
-      document.getElementById("sesion-info").classList.add("hidden");
-      document.getElementById("admin-panel").classList.add("hidden");
-      document.getElementById("svm-panel").classList.add("hidden");
-      document.getElementById("historial-panel").classList.add("hidden");
-      document.getElementById("login-pass").value = "";
-      limpiarMensaje("login-msg");
-    }
-
-    function parsearJsonSeguro(texto, nombreCampo) {
-      try {
-        return JSON.parse(texto);
-      } catch {
-        throw new Error(`El campo "${nombreCampo}" no contiene un JSON válido.`);
-      }
-    }
-
-    async function ejecutarAnalisisSvm() {
-      limpiarMensaje("svm-msg");
-      document.getElementById("svm-resultado-box").classList.add("hidden");
-
-      const modo = document.getElementById("modo-svm").value;
-      const kernel = document.getElementById("kernel-svm").value;
-      const C = parseFloat(document.getElementById("c-svm").value);
-      const escalar_datos = document.getElementById("escalar-svm").value === "true";
-
-      if (Number.isNaN(C) || C <= 0) {
-        mostrarMensaje("svm-msg", "El parámetro C debe ser un número mayor que 0.", true);
-        return;
-      }
-
-      let X_train, y_train, X_predict;
-      try {
-        X_train = parsearJsonSeguro(document.getElementById("x-train").value, "X_train");
-        y_train = parsearJsonSeguro(document.getElementById("y-train").value, "y_train");
-        X_predict = parsearJsonSeguro(document.getElementById("x-predict").value, "X_predict");
-      } catch (err) {
-        mostrarMensaje("svm-msg", err.message, true);
-        return;
-      }
-
-      if (!Array.isArray(X_train) || !Array.isArray(y_train) || !Array.isArray(X_predict)) {
-        mostrarMensaje("svm-msg", "X_train, y_train y X_predict deben ser arreglos JSON.", true);
-        return;
-      }
-
-      let endpoint = "/svm/clasificar";
-      const body = { X_train, y_train, X_predict, kernel, C, escalar_datos };
-
-      if (modo === "clasificar") {
-        const gammaRaw = document.getElementById("gamma-svm").value.trim();
-        const gammaNum = Number(gammaRaw);
-        body.gamma = (gammaRaw === "scale" || gammaRaw === "auto") ? gammaRaw : gammaNum;
-      } else {
-        endpoint = "/svm/predecir";
-        const epsilon = parseFloat(document.getElementById("epsilon-svm").value);
-        if (Number.isNaN(epsilon) || epsilon <= 0) {
-          mostrarMensaje("svm-msg", "Epsilon debe ser mayor que 0.", true);
-          return;
-        }
-        body.epsilon = epsilon;
-      }
-
-      try {
-        const res = await fetch(`${API_BASE}${endpoint}`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${token}`
-          },
-          body: JSON.stringify(body)
-        });
-        const data = await res.json();
-
-        if (!res.ok || data.estado === "error") {
-          mostrarMensaje("svm-msg", JSON.stringify(data, null, 2), true);
-          return;
-        }
-
-        mostrarMensaje("svm-msg", data.mensaje || "Análisis completado.");
-        document.getElementById("svm-resultado-box").classList.remove("hidden");
-        document.getElementById("svm-resultado-json").textContent = JSON.stringify(data.resultados, null, 2);
-        cargarHistorial();
-      } catch (err) {
-        mostrarMensaje("svm-msg", `Error al consultar la API: ${err.message}`, true);
-      }
-    }
-
-    async function cargarHistorial() {
-      limpiarMensaje("historial-msg");
-      try {
-        const res = await fetch(`${API_BASE}/svm/historial`, {
-          headers: { "Authorization": `Bearer ${token}` }
-        });
-        const data = await res.json();
-
-        if (!res.ok || data.estado === "error") {
-          mostrarMensaje("historial-msg", JSON.stringify(data, null, 2), true);
-          return;
-        }
-
-        const lista = data.resultados.analisis || [];
-        if (lista.length === 0) {
-          document.getElementById("historial-tabla").innerHTML = "<p>No hay análisis registrados todavía.</p>";
-          return;
-        }
-
-        let html = `<table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Usuario ID</th>
-              <th>Tipo</th>
-              <th>Kernel</th>
-              <th>C</th>
-              <th>Fecha</th>
-              <th>Acción</th>
-            </tr>
-          </thead>
-          <tbody>`;
-
-        for (const item of lista) {
-          html += `<tr>
-            <td>${item.id}</td>
-            <td>${item.user_id}</td>
-            <td>${item.analysis_type}</td>
-            <td>${item.kernel}</td>
-            <td>${item.c_value}</td>
-            <td>${item.created_at}</td>
-            <td><button class="danger" onclick="eliminarAnalisis(${item.id})">Eliminar</button></td>
-          </tr>`;
-        }
-
-        html += "</tbody></table>";
-        document.getElementById("historial-tabla").innerHTML = html;
-      } catch (err) {
-        mostrarMensaje("historial-msg", `Error al cargar historial: ${err.message}`, true);
-      }
-    }
-
-    async function eliminarAnalisis(id) {
-      try {
-        const res = await fetch(`${API_BASE}/svm/historial/${id}`, {
-          method: "DELETE",
-          headers: { "Authorization": `Bearer ${token}` }
-        });
-        const data = await res.json();
-        if (!res.ok || data.estado === "error") {
-          mostrarMensaje("historial-msg", JSON.stringify(data, null, 2), true);
-          return;
-        }
-        mostrarMensaje("historial-msg", data.mensaje);
-        cargarHistorial();
-      } catch (err) {
-        mostrarMensaje("historial-msg", `Error al eliminar: ${err.message}`, true);
-      }
-    }
-
-    async function cargarUsuariosAdmin() {
-      limpiarMensaje("admin-msg");
-      try {
-        const res = await fetch(`${API_BASE}/admin/users`, {
-          headers: { "Authorization": `Bearer ${token}` }
-        });
-        const data = await res.json();
-        if (!res.ok || data.estado === "error") {
-          mostrarMensaje("admin-msg", JSON.stringify(data, null, 2), true);
-          return;
-        }
-        const usuarios = data.resultados.usuarios || [];
-        let html = `<table><thead><tr><th>ID</th><th>Usuario</th><th>Email</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>`;
-        for (const u of usuarios) {
-          const nuevoRol = u.role === "administrador" ? "usuario" : "administrador";
-          const estadoTexto = u.is_active ? "Activo" : "Inactivo";
-          html += `<tr>
-            <td>${u.id}</td>
-            <td>${u.username}</td>
-            <td>${u.email}</td>
-            <td>${u.role}</td>
-            <td>${estadoTexto}</td>
-            <td class="acciones-celda">
-              <button class="secondary small" onclick="actualizarUsuarioAdmin(${u.id}, { role: '${nuevoRol}' })">Cambiar a ${nuevoRol}</button>
-              <button class="secondary small" onclick="actualizarUsuarioAdmin(${u.id}, { is_active: ${!u.is_active} })">${u.is_active ? "Desactivar" : "Activar"}</button>
-              <button class="danger" onclick="eliminarUsuarioAdmin(${u.id})">Eliminar</button>
-            </td>
-          </tr>`;
-        }
-        html += "</tbody></table>";
-        document.getElementById("admin-usuarios-lista").innerHTML = html;
-      } catch (err) {
-        mostrarMensaje("admin-msg", `Error: ${err.message}`, true);
-      }
-    }
-
-    async function crearUsuarioAdmin() {
-      limpiarMensaje("admin-msg");
-      const username = document.getElementById("new-user").value.trim();
-      const email = document.getElementById("new-email").value.trim();
-      const password = document.getElementById("new-pass").value;
-      const role = document.getElementById("new-role").value;
-
-      if (!username || !email || password.length < 6) {
-        mostrarMensaje("admin-msg", "Completa usuario, correo y contraseña (mínimo 6 caracteres).", true);
-        return;
-      }
-
-      try {
-        const res = await fetch(`${API_BASE}/admin/users`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${token}`
-          },
-          body: JSON.stringify({ username, email, password, role })
-        });
-        const data = await res.json();
-        if (!res.ok || data.estado === "error") {
-          mostrarMensaje("admin-msg", JSON.stringify(data, null, 2), true);
-          return;
-        }
-        mostrarMensaje("admin-msg", data.mensaje);
-        cargarUsuariosAdmin();
-      } catch (err) {
-        mostrarMensaje("admin-msg", `Error: ${err.message}`, true);
-      }
-    }
-
-    async function actualizarUsuarioAdmin(userId, payload) {
-      limpiarMensaje("admin-msg");
-      try {
-        const res = await fetch(`${API_BASE}/admin/users/${userId}`, {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${token}`
-          },
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (!res.ok || data.estado === "error") {
-          mostrarMensaje("admin-msg", JSON.stringify(data, null, 2), true);
-          return;
-        }
-        mostrarMensaje("admin-msg", data.mensaje);
-        cargarUsuariosAdmin();
-      } catch (err) {
-        mostrarMensaje("admin-msg", `Error al actualizar usuario: ${err.message}`, true);
-      }
-    }
-
-    async function eliminarUsuarioAdmin(userId) {
-      limpiarMensaje("admin-msg");
-      try {
-        const res = await fetch(`${API_BASE}/admin/users/${userId}`, {
-          method: "DELETE",
-          headers: {
-            "Authorization": `Bearer ${token}`
-          }
-        });
-        const data = await res.json();
-        if (!res.ok || data.estado === "error") {
-          mostrarMensaje("admin-msg", JSON.stringify(data, null, 2), true);
-          return;
-        }
-        mostrarMensaje("admin-msg", data.mensaje);
-        cargarUsuariosAdmin();
-      } catch (err) {
-        mostrarMensaje("admin-msg", `Error al eliminar usuario: ${err.message}`, true);
-      }
-    }
-  </script>
-</body>
-</html>
+          <button
