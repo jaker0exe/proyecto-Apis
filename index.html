@@ -57,6 +57,7 @@
     .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
     .col { flex: 1 1 220px; }
     label { display: block; font-size: 0.9rem; font-weight: 600; margin-bottom: 4px; color: #1e293b; }
+    small { display: block; margin-top: 4px; line-height: 1.3; }
     input, select, textarea {
       width: 100%;
       padding: 8px 10px;
@@ -257,23 +258,52 @@
         </div>
       </div>
 
-      <form id="login-box" style="margin-top: 14px;" onsubmit="event.preventDefault(); iniciarSesion();">
-        <h3>Iniciar sesión</h3>
-        <div class="row">
-          <div class="col">
-            <label for="login-user">Usuario</label>
-            <input id="login-user" type="text" placeholder="Ej. usuario_svm o admin_svm" autocomplete="username" />
-          </div>
-          <div class="col">
-            <label for="login-pass">Contraseña</label>
-            <input id="login-pass" type="password" placeholder="Ingresa tu contraseña" autocomplete="current-password" />
-          </div>
-          <div>
-            <button id="btn-login" type="submit">Ingresar</button>
-          </div>
+      <div id="auth-box" style="margin-top: 14px;">
+        <div class="row" style="gap: 8px; margin-bottom: 12px;">
+          <button type="button" id="tab-login" onclick="cambiarTabAuth('login')">Iniciar sesión</button>
+          <button type="button" id="tab-registro" class="secondary" onclick="cambiarTabAuth('registro')">Crear cuenta</button>
         </div>
-        <div id="login-msg"></div>
-      </form>
+
+        <form id="login-form" onsubmit="event.preventDefault(); iniciarSesion();">
+          <h3>Iniciar sesión</h3>
+          <div class="row">
+            <div class="col">
+              <label for="login-user">Usuario</label>
+              <input id="login-user" type="text" placeholder="Ej. usuario_svm o admin_svm" autocomplete="username" />
+            </div>
+            <div class="col">
+              <label for="login-pass">Contraseña</label>
+              <input id="login-pass" type="password" placeholder="Ingresa tu contraseña" autocomplete="current-password" />
+            </div>
+            <div>
+              <button id="btn-login" type="submit">Ingresar</button>
+            </div>
+          </div>
+          <div id="login-msg"></div>
+        </form>
+
+        <form id="registro-form" class="hidden" onsubmit="event.preventDefault(); registrarse();">
+          <h3>Crear cuenta nueva</h3>
+          <div class="row">
+            <div class="col">
+              <label for="reg-user">Usuario</label>
+              <input id="reg-user" type="text" placeholder="Mínimo 3 caracteres, sin duplicar" autocomplete="username" />
+            </div>
+            <div class="col">
+              <label for="reg-email">Correo electrónico</label>
+              <input id="reg-email" type="email" placeholder="tu_correo@ejemplo.com" autocomplete="email" />
+            </div>
+            <div class="col">
+              <label for="reg-pass">Contraseña</label>
+              <input id="reg-pass" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password" />
+            </div>
+            <div>
+              <button id="btn-registro" type="submit">Registrarme</button>
+            </div>
+          </div>
+          <div id="registro-msg"></div>
+        </form>
+      </div>
     </div>
 
     <!-- Panel exclusivo para Administrador -->
@@ -459,6 +489,61 @@
       el.textContent = "";
     }
 
+    function cambiarTabAuth(tab) {
+      const esLogin = tab === "login";
+      document.getElementById("login-form").classList.toggle("hidden", !esLogin);
+      document.getElementById("registro-form").classList.toggle("hidden", esLogin);
+      document.getElementById("tab-login").classList.toggle("secondary", !esLogin);
+      document.getElementById("tab-registro").classList.toggle("secondary", esLogin);
+      limpiarMensaje("login-msg");
+      limpiarMensaje("registro-msg");
+    }
+
+    async function registrarse() {
+      limpiarMensaje("registro-msg");
+      const username = document.getElementById("reg-user").value.trim();
+      const email = document.getElementById("reg-email").value.trim();
+      const password = document.getElementById("reg-pass").value;
+      const btnReg = document.getElementById("btn-registro");
+
+      if (username.length < 3 || !email || password.length < 6) {
+        mostrarMensaje("registro-msg", "Completa un usuario (mín. 3), correo válido y contraseña (mín. 6).", "error");
+        return;
+      }
+
+      btnReg.disabled = true;
+      btnReg.textContent = "Registrando...";
+      mostrarMensaje("registro-msg", "Verificando disponibilidad y creando cuenta...", "info");
+
+      try {
+        const res = await fetch(`${API_BASE}/registro`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, email, password })
+        });
+        const data = await res.json();
+
+        if (!res.ok || data.estado === "error") {
+          mostrarMensaje("registro-msg", formatearErrorApi(data), "error");
+          return;
+        }
+
+        document.getElementById("reg-user").value = "";
+        document.getElementById("reg-email").value = "";
+        document.getElementById("reg-pass").value = "";
+        document.getElementById("login-user").value = username;
+        document.getElementById("login-pass").value = "";
+
+        cambiarTabAuth("login");
+        mostrarMensaje("login-msg", data.mensaje || "Cuenta creada. Ahora ingresa con tu usuario y contraseña.", "ok");
+      } catch (err) {
+        mostrarMensaje("registro-msg", `Error de red: ${err.message}`, "error");
+      } finally {
+        btnReg.disabled = false;
+        btnReg.textContent = "Registrarme";
+      }
+    }
+
     function cambiarModoSvm() {
       const modo = document.getElementById("modo-svm").value;
       const esPrediccion = modo === "predecir";
@@ -518,7 +603,7 @@
         token = data.resultados.access_token;
         usuarioActual = data.resultados.usuario;
 
-        document.getElementById("login-box").classList.add("hidden");
+        document.getElementById("auth-box").classList.add("hidden");
         document.getElementById("sesion-info").classList.remove("hidden");
         document.getElementById("usuario-label").textContent = `Usuario: ${usuarioActual.username}`;
         document.getElementById("rol-badge").textContent = usuarioActual.role;
@@ -550,7 +635,8 @@
         graficoSvm.destroy();
         graficoSvm = null;
       }
-      document.getElementById("login-box").classList.remove("hidden");
+      document.getElementById("auth-box").classList.remove("hidden");
+      cambiarTabAuth("login");
       document.getElementById("sesion-info").classList.add("hidden");
       document.getElementById("admin-panel").classList.add("hidden");
       document.getElementById("svm-panel").classList.add("hidden");
@@ -623,7 +709,6 @@
       const numCols = X_train[0]?.length || 0;
       const paleta = ["#0284c7", "#ec4899", "#10b981", "#8b5cf6", "#f59e0b"];
 
-      // Caso 1: Clasificación SVC en 2D -> conecta los puntos de cada clase y las estrellas de predicción
       if (res.algoritmo === "SVC" && numCols === 2) {
         notaEl.textContent = "Puntos de entrenamiento conectados por clase y predicciones conectadas entre sí.";
         const clasesUnicas = [...new Set(y_train)];
@@ -693,7 +778,6 @@
         return;
       }
 
-      // Caso 2: Predicción SVR en 1D -> conecta los puntos reales y los puntos predichos
       if (res.algoritmo === "SVR" && numCols === 1) {
         notaEl.textContent = "Línea de los datos reales (entrenamiento) y línea de las predicciones SVR.";
         const puntosReales = X_train
@@ -741,7 +825,6 @@
         return;
       }
 
-      // Caso 3: Otras dimensiones -> gráfico de línea/barras conectado
       notaEl.textContent = "Gráfico de las predicciones (para dispersión 2D/1D se requiere SVC con 2 variables o SVR con 1 variable).";
       const esNumerico = (res.predicciones || []).every((v) => typeof v === "number");
       const valores = esNumerico

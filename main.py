@@ -1,4 +1,5 @@
 import json
+import pymysql
 from typing import Optional
 from fastapi import FastAPI, HTTPException, Depends, Request, status
 from fastapi.responses import JSONResponse, FileResponse
@@ -10,6 +11,7 @@ from esquema import (
     UserUpdate,
     SvmClasificacionRequest,
     SvmPrediccionRequest,
+    RegistroRequest,
 )
 from seguridad import (
     verify_password,
@@ -124,6 +126,60 @@ def login(credentials: LoginRequest):
         }
     }
 
+@app.post("/registro", status_code=status.HTTP_201_CREATED, tags=["Autenticación"])
+def registrar_usuario(nuevo: RegistroRequest):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT id, nombre, correo FROM usuarios WHERE nombre = %s OR correo = %s",
+                (nuevo.username, nuevo.email)
+            )
+            existente = cursor.fetchone()
+            if existente:
+                errores = []
+                if existente["nombre"] == nuevo.username:
+                    errores.append({"campo": "username", "detalle": "Ese nombre de usuario ya está en uso"})
+                if existente["correo"] == nuevo.email:
+                    errores.append({"campo": "email", "detalle": "Ese correo electrónico ya está registrado"})
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "estado": "error",
+                        "mensaje": "No se pudo completar el registro: datos duplicados",
+                        "errores": errores
+                    }
+                )
+
+            cursor.execute(
+                "INSERT INTO usuarios (nombre, correo, contrasena_hash, rol, activo) VALUES (%s, %s, %s, %s, %s)",
+                (nuevo.username, nuevo.email, hash_password(nuevo.password), "usuario", 1)
+            )
+            nuevo_id = cursor.lastrowid
+    except HTTPException:
+        raise
+    except pymysql.IntegrityError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "estado": "error",
+                "mensaje": "No se pudo completar el registro: datos duplicados",
+                "errores": [{"campo": "username/email", "detalle": "Ya existe un usuario con esos datos"}]
+            }
+        )
+    finally:
+        conn.close()
+
+    return {
+        "estado": "success",
+        "mensaje": "Cuenta creada correctamente. Ya puedes iniciar sesión.",
+        "resultados": {
+            "id": nuevo_id,
+            "username": nuevo.username,
+            "email": nuevo.email,
+            "role": "usuario"
+        }
+    }
 
 @app.get("/perfil", tags=["Usuarios"])
 def obtener_perfil(current_user: dict = Depends(get_current_user)):

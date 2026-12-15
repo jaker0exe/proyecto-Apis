@@ -19,6 +19,16 @@ class UserCreate(BaseModel):
     password: str = Field(..., min_length=6, max_length=100)
     role: str = Field(default="usuario", pattern="^(administrador|usuario)$")
 
+class RegistroRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=50)
+    email: str = Field(
+        ...,
+        min_length=5,
+        max_length=120,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+        description="Correo electrónico válido"
+    )
+    password: str = Field(..., min_length=6, max_length=100)
 
 class UserUpdate(BaseModel):
     email: Optional[str] = Field(
@@ -156,3 +166,4 @@ class SvmPrediccionRequest(BaseModel):
                 raise ValueError(f"La fila {idx} de X_predict no tiene {num_features} características")
 
         return self
+    
