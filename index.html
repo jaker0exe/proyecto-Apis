@@ -664,21 +664,34 @@
       }
 
       if (res.algoritmo === "SVR" && numCols === 1) {
-        notaEl.textContent = "Comparación entre los valores reales de entrenamiento y los valores predichos por SVR.";
+        notaEl.textContent = "Línea de tendencia de los datos reales (entrenamiento) y puntos predichos por SVR.";
+        const puntosReales = X_train
+          .map((fila, i) => ({ x: fila[0], y: y_train[i] }))
+          .sort((a, b) => a.x - b.x);
+
+        const puntosPredichos = X_predict
+          .map((fila, i) => ({ x: fila[0], y: res.predicciones[i] }))
+          .sort((a, b) => a.x - b.x);
+
         graficoSvm = new Chart(ctx, {
           type: "scatter",
           data: {
             datasets: [
               {
                 label: "Datos reales (entrenamiento)",
-                data: X_train.map((fila, i) => ({ x: fila[0], y: y_train[i] })),
+                data: puntosReales,
+                showLine: true,
+                tension: 0.2,
+                borderColor: "#0284c7",
                 backgroundColor: "#0284c7",
                 pointRadius: 6
               },
               {
                 label: "Predicciones SVR",
-                data: X_predict.map((fila, i) => ({ x: fila[0], y: res.predicciones[i] })),
+                data: puntosPredichos,
+                showLine: false,
                 backgroundColor: "#ec4899",
+                borderColor: "#ec4899",
                 pointStyle: "triangle",
                 pointRadius: 9
               }
