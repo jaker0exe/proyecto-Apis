@@ -623,27 +623,45 @@
       const numCols = X_train[0]?.length || 0;
       const paleta = ["#0284c7", "#ec4899", "#10b981", "#8b5cf6", "#f59e0b"];
 
+      // Caso 1: Clasificación SVC en 2D -> conecta los puntos de cada clase y las estrellas de predicción
       if (res.algoritmo === "SVC" && numCols === 2) {
-        notaEl.textContent = "Puntos de entrenamiento por clase y estrellas negras con las predicciones realizadas.";
+        notaEl.textContent = "Puntos de entrenamiento conectados por clase y predicciones conectadas entre sí.";
         const clasesUnicas = [...new Set(y_train)];
-        const datasets = clasesUnicas.map((clase, idx) => ({
-          label: `Entrenamiento · Clase ${clase}`,
-          data: X_train
-            .map((fila, i) => (y_train[i] === clase ? { x: fila[0], y: fila[1] } : null))
-            .filter(Boolean),
-          backgroundColor: paleta[idx % paleta.length],
-          pointRadius: 6
-        }));
 
-        datasets.push({
-          label: "Predicciones (X_predict)",
-          data: X_predict.map((fila, i) => ({
+        const datasets = clasesUnicas.map((clase, idx) => {
+          const color = paleta[idx % paleta.length];
+          const puntosClase = X_train
+            .map((fila, i) => (y_train[i] === clase ? { x: fila[0], y: fila[1] } : null))
+            .filter(Boolean)
+            .sort((a, b) => a.x - b.x);
+
+          return {
+            label: `Entrenamiento · Clase ${clase}`,
+            data: puntosClase,
+            showLine: true,
+            tension: 0.2,
+            borderColor: color,
+            backgroundColor: color,
+            pointRadius: 6
+          };
+        });
+
+        const puntosPred = X_predict
+          .map((fila, i) => ({
             x: fila[0],
             y: fila[1],
             etiquetaPred: res.predicciones[i]
-          })),
+          }))
+          .sort((a, b) => a.x - b.x);
+
+        datasets.push({
+          label: "Predicciones (X_predict)",
+          data: puntosPred,
+          showLine: true,
+          tension: 0.2,
+          borderColor: "#0f172a",
+          borderDash: [5, 5],
           backgroundColor: "#0f172a",
-          borderColor: "#facc15",
           borderWidth: 2,
           pointStyle: "star",
           pointRadius: 10
@@ -675,8 +693,9 @@
         return;
       }
 
+      // Caso 2: Predicción SVR en 1D -> conecta los puntos reales y los puntos predichos
       if (res.algoritmo === "SVR" && numCols === 1) {
-        notaEl.textContent = "Línea de tendencia de los datos reales (entrenamiento) y puntos predichos por SVR.";
+        notaEl.textContent = "Línea de los datos reales (entrenamiento) y línea de las predicciones SVR.";
         const puntosReales = X_train
           .map((fila, i) => ({ x: fila[0], y: y_train[i] }))
           .sort((a, b) => a.x - b.x);
@@ -701,9 +720,10 @@
               {
                 label: "Predicciones SVR",
                 data: puntosPredichos,
-                showLine: false,
-                backgroundColor: "#ec4899",
+                showLine: true,
+                tension: 0.2,
                 borderColor: "#ec4899",
+                backgroundColor: "#ec4899",
                 pointStyle: "triangle",
                 pointRadius: 9
               }
@@ -721,20 +741,25 @@
         return;
       }
 
-      notaEl.textContent = "Gráfico de barras de las predicciones (para dispersión directa se requiere 2D en SVC o 1D en SVR).";
+      // Caso 3: Otras dimensiones -> gráfico de línea/barras conectado
+      notaEl.textContent = "Gráfico de las predicciones (para dispersión 2D/1D se requiere SVC con 2 variables o SVR con 1 variable).";
       const esNumerico = (res.predicciones || []).every((v) => typeof v === "number");
+      const valores = esNumerico
+        ? res.predicciones
+        : res.predicciones.map((clase) => res.predicciones.filter((c) => c === clase).length);
 
       graficoSvm = new Chart(ctx, {
-        type: "bar",
+        type: "line",
         data: {
           labels: (res.predicciones || []).map((_, i) => `Muestra ${i + 1}`),
           datasets: [
             {
               label: esNumerico ? "Valor predicho" : "Frecuencia en predicciones",
-              data: esNumerico
-                ? res.predicciones
-                : res.predicciones.map((clase) => res.predicciones.filter((c) => c === clase).length),
-              backgroundColor: "#0284c7"
+              data: valores,
+              tension: 0.2,
+              borderColor: "#0284c7",
+              backgroundColor: "#0284c7",
+              pointRadius: 6
             }
           ]
         },
